@@ -1,0 +1,1021 @@
+{
+  "role": "reviewer",
+  "title": "Verification workspace",
+  "description": "Review assigned applications, compare original files with OCR, and record decisions.",
+  "metrics": [
+    [
+      "listReviewCases",
+      "Assigned cases"
+    ],
+    [
+      "listInbox",
+      "Unread updates",
+      {
+        "unread": "true"
+      }
+    ]
+  ],
+  "queues": [
+    "cases",
+    "inbox"
+  ],
+  "sections": [
+    {
+      "slug": "cases",
+      "title": "Case queue",
+      "lead": "Review the evidence and record the next step on an assigned application.",
+      "blocks": [
+        {
+          "id": "listReviewCases",
+          "label": "Assigned applications",
+          "bind": {
+            "application_id": "id"
+          },
+          "children": [
+            {
+              "id": "getReviewCase",
+              "label": "Case review",
+              "children": [
+                {
+                  "id": "documents",
+                  "label": "Case documents",
+                  "bind": {
+                    "document_id": "id"
+                  },
+                  "children": [
+                    {
+                      "id": "getDocument",
+                      "label": "Review document and OCR",
+                      "side": [
+                        {
+                          "id": "downloadDocument",
+                          "label": "Preview original",
+                          "preview": true
+                        }
+                      ],
+                      "children": [
+                        {
+                          "id": "downloadDocument",
+                          "label": "Download original"
+                        },
+                        {
+                          "id": "recordReviewedField",
+                          "label": "Review extracted value",
+                          "revision": "getReviewCase"
+                        },
+                        {
+                          "id": "extractedFields",
+                          "virtual": true,
+                          "label": "Extracted fields",
+                          "bind": {
+                            "field_id": "id"
+                          },
+                          "children": [
+                            {
+                              "id": "correctReviewedField",
+                              "label": "Correct extracted value",
+                              "revision": "getReviewCase"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "getDocumentVerificationReview",
+                          "label": "Authenticity evidence",
+                          "children": [
+                            {
+                              "id": "recordDocumentVerificationReview",
+                              "label": "Record authenticity review",
+                              "revision": "getDocumentVerificationReview"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "requeueDocumentOcr",
+                          "label": "Run OCR again",
+                          "revision": "getReviewCase"
+                        },
+                        {
+                          "id": "listArchivedOcrRuns",
+                          "label": "OCR history",
+                          "bind": {
+                            "revision_id": "id"
+                          },
+                          "children": [
+                            {
+                              "id": "getArchivedOcrRun",
+                              "label": "Read OCR run"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "listDocumentSourceChecks",
+                          "label": "Official source checks",
+                          "bind": {
+                            "check_id": "id"
+                          },
+                          "children": [
+                            {
+                              "id": "recordDocumentSourceCheck",
+                              "label": "Record issuer evidence",
+                              "revision": "getReviewCase",
+                              "when": {
+                                "consentStatus": "ACTIVE",
+                                "outcome": "PENDING"
+                              }
+                            }
+                          ],
+                          "items": "checks"
+                        }
+                      ]
+                    }
+                  ],
+                  "virtual": true
+                },
+                {
+                  "id": "recordReviewDecision",
+                  "label": "Record case decision",
+                  "revision": "getReviewCase"
+                },
+                {
+                  "id": "listApplicationEvaluations",
+                  "label": "Eligibility evaluations"
+                },
+                {
+                  "id": "listApplicationAudit",
+                  "label": "Case timeline"
+                },
+                {
+                  "id": "listApplicationReviewEscalations",
+                  "label": "Escalation history"
+                },
+                {
+                  "id": "createApplicationReviewEscalation",
+                  "label": "Escalate for independent review",
+                  "revision": "getReviewCase"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "inbox",
+      "title": "Notifications",
+      "lead": "Read updates and requests from CertiScholar.",
+      "blocks": [
+        {
+          "id": "listInbox",
+          "label": "Inbox",
+          "bind": {
+            "notification_id": "id"
+          },
+          "children": [
+            {
+              "id": "markInboxItemRead",
+              "label": "Mark as read",
+              "hide": {
+                "readAt": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "operations": {
+    "correctReviewedField": {
+      "path": "/api/v1/reviewer/fields/{field_id}/correct/",
+      "method": "POST",
+      "label": "Correct evidence with an attributable rationale",
+      "auth": true,
+      "params": [
+        {
+          "name": "field_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "description": "When supplied, requires the exact ETag from the latest application response."
+        }
+      ],
+      "body": {
+        "type": "object",
+        "properties": {
+          "corrected_value": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "rationale": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "corrected_value",
+          "rationale"
+        ],
+        "additionalProperties": false
+      },
+      "contentType": "application/json",
+      "binary": false
+    },
+    "createApplicationReviewEscalation": {
+      "path": "/api/v1/applications/{application_id}/review-escalations/",
+      "method": "POST",
+      "label": "Flag an assigned case for independent judgement",
+      "auth": true,
+      "params": [
+        {
+          "name": "application_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Exact ETag from the latest application response."
+        }
+      ],
+      "body": {
+        "$ref": "#/components/schemas/ReviewEscalationInput"
+      },
+      "contentType": "application/json",
+      "binary": false
+    },
+    "downloadDocument": {
+      "path": "/api/v1/documents/{document_id}/content/",
+      "method": "GET",
+      "label": "Download an audited private attachment",
+      "auth": true,
+      "params": [
+        {
+          "name": "document_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "body": null,
+      "contentType": null,
+      "binary": true
+    },
+    "getArchivedOcrRun": {
+      "path": "/api/v1/documents/{document_id}/ocr-runs/{revision_id}/",
+      "method": "GET",
+      "label": "Inspect original results, classification and profile for an archived OCR run",
+      "auth": true,
+      "params": [
+        {
+          "name": "document_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "revision_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "body": null,
+      "contentType": null,
+      "binary": false
+    },
+    "getDocument": {
+      "path": "/api/v1/documents/{document_id}/",
+      "method": "GET",
+      "label": "Read status and fields for an accessible document",
+      "auth": true,
+      "params": [
+        {
+          "name": "document_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "body": null,
+      "contentType": null,
+      "binary": false
+    },
+    "getDocumentVerificationReview": {
+      "path": "/api/v1/documents/{document_id}/verification/",
+      "method": "GET",
+      "label": "Read the latest manual inspection of a document version",
+      "auth": true,
+      "params": [
+        {
+          "name": "document_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "body": null,
+      "contentType": null,
+      "binary": false
+    },
+    "getReviewCase": {
+      "path": "/api/v1/reviewer/cases/{application_id}/",
+      "method": "GET",
+      "label": "Read an accessible reviewer case",
+      "auth": true,
+      "params": [
+        {
+          "name": "application_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "body": null,
+      "contentType": null,
+      "binary": false
+    },
+    "listApplicationAudit": {
+      "path": "/api/v1/applications/{application_id}/audit/",
+      "method": "GET",
+      "label": "Read institution-scoped workflow events as an administrator",
+      "auth": true,
+      "params": [
+        {
+          "name": "application_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          },
+          "description": "Maximum items per page"
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 0
+          },
+          "description": "Offset from the start of the stable ordering"
+        }
+      ],
+      "body": null,
+      "contentType": null,
+      "binary": false
+    },
+    "listApplicationEvaluations": {
+      "path": "/api/v1/applications/{application_id}/evaluations/",
+      "method": "GET",
+      "label": "List evaluation versions for an assigned committee member or authorized administrator",
+      "auth": true,
+      "params": [
+        {
+          "name": "application_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          },
+          "description": "Maximum items per page"
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 0
+          },
+          "description": "Offset from the start of the stable ordering"
+        }
+      ],
+      "body": null,
+      "contentType": null,
+      "binary": false
+    },
+    "listApplicationReviewEscalations": {
+      "path": "/api/v1/applications/{application_id}/review-escalations/",
+      "method": "GET",
+      "label": "Read scoped human review escalations",
+      "auth": true,
+      "params": [
+        {
+          "name": "application_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          },
+          "description": "Maximum items per page"
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 0
+          },
+          "description": "Offset from the start of the stable ordering"
+        }
+      ],
+      "body": null,
+      "contentType": null,
+      "binary": false
+    },
+    "listArchivedOcrRuns": {
+      "path": "/api/v1/documents/{document_id}/ocr-runs/",
+      "method": "GET",
+      "label": "List previous OCR runs for authorized staff",
+      "auth": true,
+      "params": [
+        {
+          "name": "document_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          },
+          "description": "Maximum items per page"
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 0
+          },
+          "description": "Offset from the start of the stable ordering"
+        }
+      ],
+      "body": null,
+      "contentType": null,
+      "binary": false
+    },
+    "listDocumentSourceChecks": {
+      "path": "/api/v1/documents/{document_id}/source-checks/",
+      "method": "GET",
+      "label": "Discover applicable official sources and read the latest twenty checks",
+      "auth": true,
+      "params": [
+        {
+          "name": "document_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "jurisdiction",
+          "in": "query",
+          "description": "Filter source options by the certificate's issuing jurisdiction, such as bihar or tamil-nadu. National options remain available for their supported document types.",
+          "schema": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[a-z]+(?:-[a-z]+)*$"
+          }
+        }
+      ],
+      "body": null,
+      "contentType": null,
+      "binary": false
+    },
+    "listInbox": {
+      "path": "/api/v1/notifications/inbox/",
+      "method": "GET",
+      "label": "List the student?s own notifications",
+      "auth": true,
+      "params": [
+        {
+          "name": "limit",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          },
+          "description": "Maximum items per page"
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 0
+          },
+          "description": "Offset from the start of the stable ordering"
+        },
+        {
+          "name": "unread",
+          "in": "query",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ]
+          }
+        }
+      ],
+      "body": null,
+      "contentType": null,
+      "binary": false
+    },
+    "listReviewCases": {
+      "path": "/api/v1/reviewer/cases/",
+      "method": "GET",
+      "label": "List cases available to the authenticated staff role",
+      "auth": true,
+      "params": [
+        {
+          "name": "limit",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          },
+          "description": "Maximum items per page"
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 0
+          },
+          "description": "Offset from the start of the stable ordering"
+        },
+        {
+          "name": "status",
+          "in": "query",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SUBMITTED",
+              "DOCUMENTS_PENDING",
+              "PROCESSING",
+              "UNDER_REVIEW",
+              "NEEDS_REUPLOAD",
+              "ELIGIBILITY_PENDING",
+              "COMMITTEE_REVIEW",
+              "FINAL_AWARDED",
+              "FINAL_NOT_AWARDED",
+              "DEFERRED",
+              "WITHDRAWN"
+            ]
+          },
+          "description": "Filter by application state"
+        }
+      ],
+      "body": null,
+      "contentType": null,
+      "binary": false
+    },
+    "markInboxItemRead": {
+      "path": "/api/v1/notifications/inbox/{notification_id}/read/",
+      "method": "POST",
+      "label": "Mark an owned notification as read",
+      "auth": true,
+      "params": [
+        {
+          "name": "notification_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "body": null,
+      "contentType": null,
+      "binary": false
+    },
+    "recordDocumentSourceCheck": {
+      "path": "/api/v1/documents/{document_id}/source-checks/{check_id}/",
+      "method": "PATCH",
+      "label": "Record an official lookup performed by the assigned reviewer",
+      "auth": true,
+      "params": [
+        {
+          "name": "document_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "check_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Exact ETag from the latest application response."
+        }
+      ],
+      "body": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "outcome",
+          "reference",
+          "rationale"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "MATCH_RECORDED",
+              "MISMATCH_RECORDED",
+              "SOURCE_UNAVAILABLE"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      },
+      "contentType": "application/json",
+      "binary": false
+    },
+    "recordDocumentVerificationReview": {
+      "path": "/api/v1/documents/{document_id}/verification/",
+      "method": "POST",
+      "label": "Record a manual inspection as the assigned reviewer",
+      "auth": true,
+      "params": [
+        {
+          "name": "document_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Exact ETag from the latest application response."
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+          },
+          "description": "Safe retry for the same authenticated command and payload. Reuse with different input returns 409."
+        }
+      ],
+      "body": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "result",
+          "rationale"
+        ],
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/ManualInspectionResult"
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      },
+      "contentType": "application/json",
+      "binary": false
+    },
+    "recordReviewDecision": {
+      "path": "/api/v1/reviewer/cases/{application_id}/decision/",
+      "method": "POST",
+      "label": "Move an assigned case through review",
+      "auth": true,
+      "params": [
+        {
+          "name": "application_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "description": "When supplied, requires the exact ETag from the latest application response."
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+          },
+          "description": "Safe retry for the same authenticated command and payload. Reuse with different input returns 409."
+        }
+      ],
+      "body": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "UNDER_REVIEW",
+              "NEEDS_REUPLOAD",
+              "COMMITTEE_REVIEW"
+            ]
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "close_incomplete": {
+            "type": "boolean",
+            "description": "Refer a governed case with unresolved eligibility only after the submission deadline."
+          }
+        },
+        "required": [
+          "status",
+          "remarks"
+        ],
+        "additionalProperties": false
+      },
+      "contentType": "application/json",
+      "binary": false
+    },
+    "recordReviewedField": {
+      "path": "/api/v1/reviewer/documents/{document_id}/fields/",
+      "method": "POST",
+      "label": "Manually record evidence for an assigned case",
+      "auth": true,
+      "params": [
+        {
+          "name": "document_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "description": "When supplied, requires the exact ETag from the latest application response."
+        }
+      ],
+      "body": {
+        "type": "object",
+        "properties": {
+          "field_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "rationale": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "page_number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "field_name",
+          "value",
+          "rationale"
+        ],
+        "additionalProperties": false
+      },
+      "contentType": "application/json",
+      "binary": false
+    },
+    "requeueDocumentOcr": {
+      "path": "/api/v1/documents/{document_id}/ocr-runs/",
+      "method": "POST",
+      "label": "Archive a terminal run and queue OCR on the original bytes",
+      "auth": true,
+      "params": [
+        {
+          "name": "document_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Exact ETag from the latest application response."
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+          },
+          "description": "Safe retry for the same authenticated command and payload. Reuse with different input returns 409."
+        }
+      ],
+      "body": {
+        "$ref": "#/components/schemas/OperatorReason"
+      },
+      "contentType": "application/json",
+      "binary": false
+    }
+  },
+  "schemas": {
+    "ReviewEscalationInput": {
+      "type": "object",
+      "properties": {
+        "category": {
+          "enum": [
+            "DOCUMENT_MISMATCH",
+            "OCR_QUALITY",
+            "POLICY_AMBIGUITY",
+            "SECURITY_CONCERN"
+          ]
+        },
+        "explanation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      },
+      "required": [
+        "category",
+        "explanation"
+      ],
+      "additionalProperties": false
+    },
+    "ManualInspectionResult": {
+      "type": "string",
+      "enum": [
+        "CONSISTENT",
+        "DISCREPANCY",
+        "INCONCLUSIVE"
+      ]
+    },
+    "OperatorReason": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
