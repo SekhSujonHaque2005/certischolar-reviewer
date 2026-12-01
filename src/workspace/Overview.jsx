@@ -1,143 +1,138 @@
 import { useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
-import { ArrowRight, BarChart3, ChevronRight, ClipboardList, Layers3, ListChecks, RefreshCw, Settings2 } from 'lucide-react'
-import { call, getValue } from './api.js'
-import { label } from './Fields.jsx'
-import { Notice, rowTitle } from './Resources.jsx'
-
-const EASE = [0.22, 1, 0.36, 1]
-const icons = [ClipboardList, ListChecks, Layers3, BarChart3]
-const number = new Intl.NumberFormat('en-IN')
-
-function metricConfig(metric) {
-  const [id, title, source] = metric
-  const query = typeof source === 'object' ? source : {}
-  return { id, title, source, query, key: JSON.stringify([id, query]) }
-}
-
-function useMetrics(metrics, { token, epoch }) {
-  const [state, setState] = useState({})
-  useEffect(() => {
-    if (!token) return
-    const controller = new AbortController()
-    const requests = new Map()
-    for (const metric of metrics) {
-      const { id, key, query } = metricConfig(metric)
-      if (!requests.has(key)) requests.set(key, call(id, { token, query, signal: controller.signal })
-        .then(result => [key, result]).catch(error => [key, { error }]))
-    }
-    Promise.all(requests.values()).then(results => {
-      if (!controller.signal.aborted) setState(Object.fromEntries(results))
-    })
-    return () => controller.abort()
-  }, [metrics, token, epoch])
-  return state
-}
-
-function Counts({ statuses, partial }) {
-  const entries = Object.entries(statuses).filter(([, value]) => Number.isFinite(value) && value > 0)
-    .sort(([, a], [, b]) => b - a)
-  if (!entries.length) return <Notice>No activity to chart yet.</Notice>
-  const max = Math.max(...entries.map(([, value]) => value))
-  return <>
-    <ul className="cs-bars">{entries.map(([key, value], index) => <li key={key}>
-      <span>{label(key.toLowerCase())}</span>
-      <div className="cs-track" aria-hidden="true">
-        <motion.div
-          className={'cs-bar cs-bar-' + (index % 4)}
-          initial={{ width: 0 }}
-          animate={{ width: `${value / max * 100}%` }}
-          transition={{ duration: 0.55, delay: index * 0.05, ease: EASE }}
-        />
-      </div>
-      <strong>{number.format(value)}</strong>
-    </li>)}</ul>
-    {partial && <p className="cs-help">Shows the current page of records.</p>}
-  </>
-}
+import { ArrowRight, CheckCircle2, Clock, FileCheck2, FileSearch, FileText, ShieldAlert } from 'lucide-react'
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { call } from './api.js'
+import { getAnalyticsOverview, getOnboarding } from './ui/accountApi.js'
+import { DoubleBezelCard, RiskBadge } from './ui/RadixUI.jsx'
 
 export default function Overview({ config, runtime }) {
-  const state = useMetrics(config.metrics, runtime)
-  const results = Object.values(state).map(result => result.data).filter(Boolean)
-  const summary = results.find(data => data.applicationsByStatus)?.applicationsByStatus
-  const queue = results.find(data => Array.isArray(data.results))
-  const statuses = summary || (queue?.results || []).reduce((counts, row) => {
-    if (typeof row.status === 'string') counts[row.status] = (counts[row.status] || 0) + 1
-    return counts
-  }, {})
-  const links = [
-    ...config.queues.map(slug => config.sections.find(section => section.slug === slug)).filter(Boolean),
-    { slug: 'profile', title: 'Profile and settings', lead: 'Account identity, role verification, and workspace display preferences.' },
+  const token = runtime.token
+  const [live, setLive] = useState(null)
+  const [onboarding, setOnboarding] = useState(null)
+  const [cases, setCases] = useState([])
+
+  useEffect(() => {
+    if (!token) {
+      setLive(null)
+      setOnboarding(null)
+      setCases([])
+      return
+    }
+    getAnalyticsOverview(token).then(setLive).catch(() => setLive(null))
+    getOnboarding(token).then(setOnboarding).catch(() => setOnboarding(null))
+    call('listReviewCases', { token })
+      .then(res => setCases(res.data?.results || []))
+      .catch(() => setCases([]))
+  }, [token, runtime.epoch])
+
+  const analytics = live || {}
+  const statusData = Object.entries(analytics.applicationsByStatus || {}).map(([name, total]) => ({ name, total }))
+
+  const stats = [
+    { label: 'Assigned / Tenant Cases', value: analytics.applicationsCount ?? cases.length, icon: FileText, bg: '#f0fdfa', color: '#0f766e' },
+    { label: 'Documents Logged', value: analytics.documentsCount ?? 0, icon: FileCheck2, bg: '#e0f2fe', color: '#0369a1' },
+    { label: 'Passports Issued', value: analytics.passportsIssuedCount ?? 0, icon: CheckCircle2, bg: '#d1fae5', color: '#059669' },
   ]
-  const failures = Object.values(state).some(result => result.error)
 
-  return <div className="cs-overview">
-    <section className="cs-metrics" aria-label="Workspace totals">
-      {config.metrics.map((metric, index) => {
-        const { key, title, source } = metricConfig(metric)
-        const result = state[key]
-        const raw = typeof source === 'string' ? result?.data?.[source] : result?.data?.count
-        const Icon = icons[index % icons.length]
-        return (
-          <motion.article
-            key={title}
-            className="cs-metric"
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            whileHover={{ y: -2 }}
-            transition={{ duration: 0.34, delay: index * 0.05, ease: EASE }}
-          >
-            <span className="cs-metric-icon"><Icon size={19} strokeWidth={1.8} /></span>
-            <p>{title}</p>
-            <strong>{typeof raw === 'number' ? number.format(raw) : '—'}</strong>
-            {(result?.error || !runtime.token) && <span className="cs-help">{runtime.token ? 'Unavailable' : 'Sign-in required'}</span>}
-          </motion.article>
-        )
-      })}
-    </section>
-
-    {failures && <Notice kind="error" action={<button className="cs-button" type="button" onClick={runtime.refresh}><RefreshCw size={15} /> Refresh</button>}>
-      Some totals could not be loaded. Open a workspace for details.
-    </Notice>}
-
-    <div className="cs-overview-grid">
-      <motion.section
-        className="cs-panel"
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.38, delay: 0.1, ease: EASE }}
+  return (
+    <div className="cs-section" style={{ display: 'grid', gap: 18 }}>
+      <DoubleBezelCard
+        title="Clinical Verification Workstation"
+        subtitle={live ? config.description : `${config.description} (Sign in to load assigned queue)`}
+        action={
+          <a className="cs-button cs-primary" href="#/workbench">
+            Open Split-Screen Workbench <ArrowRight size={15} />
+          </a>
+        }
       >
-        <header className="cs-panel-title"><div><h2>Activity by status</h2><p>{summary ? 'Institutional applications' : 'Your current queue'}</p></div><BarChart3 size={19} /></header>
-        <Counts statuses={statuses} partial={!summary && queue?.nextOffset != null} />
-      </motion.section>
-      <motion.section
-        className="cs-panel"
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.38, delay: 0.16, ease: EASE }}
-      >
-        <header className="cs-panel-title"><h2>Workspaces</h2><Settings2 size={18} aria-hidden="true" /></header>
-        <div className="cs-quick-links">{links.map(section => <a key={section.slug} href={'#/' + section.slug}>
-          <span><strong>{section.title}</strong><small>{section.lead}</small></span><ArrowRight size={18} />
-        </a>)}</div>
-      </motion.section>
+        <div style={{ display: 'grid', gap: 16 }}>
+          {token && onboarding && !onboarding.isVerified && (
+            <div className="cs-notice cs-attention">
+              <ShieldAlert size={17} />
+              <div style={{ flex: 1 }}>
+                <strong>Staff Identity Verification ({onboarding.status})</strong>: Upload your Institutional Staff ID before finalizing sensitive verification decisions.
+              </div>
+              <a className="cs-button cs-small cs-primary" href="#/onboarding">Verify Staff ID</a>
+            </div>
+          )}
+          <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
+            {stats.map(item => {
+              const Icon = item.icon
+              return (
+                <div key={item.label} style={{ padding: 16, borderRadius: 14, background: 'var(--cs-bg)', border: '1px solid var(--cs-line)', display: 'grid', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span style={{ width: 34, height: 34, borderRadius: 10, background: item.bg, color: item.color, display: 'grid', placeItems: 'center' }}>
+                      <Icon size={17} />
+                    </span>
+                    <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--cs-muted)' }}>{item.label}</span>
+                  </div>
+                  <strong style={{ fontSize: 28, lineHeight: 1 }}>{item.value}</strong>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </DoubleBezelCard>
+
+      <div className="cs-overview-grid">
+        <DoubleBezelCard
+          title="Verification Pipeline Distribution"
+          subtitle="Live case counts across stages"
+          action={<FileSearch size={18} />}
+        >
+          {statusData.length > 0 ? (
+            <div style={{ width: '100%', height: 225 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={statusData}>
+                  <XAxis dataKey="name" tick={{ fontSize: 10.5 }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <Tooltip />
+                  <Bar dataKey="total" fill="#0f766e" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <p className="cs-muted" style={{ margin: '18px 0' }}>
+              {token ? 'No submitted review cases recorded yet in your queue.' : 'Sign in as a Verification Officer to load live pipeline analytics.'}
+            </p>
+          )}
+        </DoubleBezelCard>
+
+        <DoubleBezelCard
+          title="Priority Triage Queue"
+          subtitle="Next assigned scans awaiting side-by-side OCR check"
+          action={<Clock size={18} />}
+        >
+          <div style={{ display: 'grid', gap: 10 }}>
+            {cases.length > 0 ? cases.slice(0, 4).map(item => (
+              <a
+                key={item.id}
+                href="#/workbench"
+                style={{ textDecoration: 'none', color: 'inherit', padding: '10px 12px', borderRadius: 12, background: 'var(--cs-bg)', border: '1px solid var(--cs-line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+              >
+                <div>
+                  <strong style={{ display: 'block', fontSize: 13.5 }}>{item.applicantName} ({item.applicationNumber})</strong>
+                  <span style={{ fontSize: 12, color: 'var(--cs-muted)' }}>
+                    {item.scheme?.title || item.schemeTitle || 'Institutional Scheme'} | {item.status}
+                  </span>
+                </div>
+                <RiskBadge
+                  score={item.ruleEngineResult === 'ELIGIBLE' ? 10 : 45}
+                  level={item.ruleEngineResult === 'ELIGIBLE' ? 'LOW' : 'MEDIUM'}
+                />
+              </a>
+            )) : (
+              <p className="cs-muted" style={{ margin: '6px 0' }}>
+                {token ? 'Your verification queue is currently clear.' : 'Sign in to open assigned document inspection packets.'}
+              </p>
+            )}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <a className="cs-button cs-primary cs-small" href="#/workbench">Launch Split Workbench</a>
+              <a className="cs-button cs-small" href="#/inbox">View Escalations</a>
+            </div>
+          </div>
+        </DoubleBezelCard>
+      </div>
     </div>
-
-    <motion.section
-      className="cs-panel"
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: 0.2, ease: EASE }}
-    >
-      <header className="cs-panel-title">
-        <div><h2>Queue snapshot</h2><p>Recent entries from your current queue</p></div>
-        <a className="cs-button cs-small" href={'#/' + config.queues[0]}>Open queue <ArrowRight size={15} /></a>
-      </header>
-      {!queue?.results.length ? <Notice>{runtime.token ? 'No records to display yet.' : 'Sign in to view your queue.'}</Notice>
-        : <div className="cs-snapshot">{queue.results.slice(0, 5).map((row, index) => <a key={row.id ?? index} href={'#/' + config.queues[0]}>
-          <span><strong>{rowTitle(row)}</strong><small>{getValue(row, 'scheme.title|publisher|applicationNumber|category') || ''}</small></span>
-          {row.status && <span className="cs-pill">{label(row.status.toLowerCase())}</span>}<ChevronRight size={16} />
-        </a>)}</div>}
-    </motion.section>
-  </div>
+  )
 }
