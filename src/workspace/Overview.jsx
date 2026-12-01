@@ -4,6 +4,7 @@ import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recha
 import { call } from './api.js'
 import { getAnalyticsOverview, getOnboarding } from './ui/accountApi.js'
 import { DoubleBezelCard, RiskBadge } from './ui/RadixUI.jsx'
+import EmptyScenario from './ui/EmptyScenario.jsx'
 
 export default function Overview({ config, runtime }) {
   const token = runtime.token
@@ -92,9 +93,11 @@ export default function Overview({ config, runtime }) {
               </ResponsiveContainer>
             </div>
           ) : (
-            <p className="cs-muted" style={{ margin: '18px 0' }}>
-              {token ? 'No submitted review cases recorded yet in your queue.' : 'Sign in as a Verification Officer to view live review analytics.'}
-            </p>
+            <EmptyScenario
+              variant="velocity"
+              title={token ? 'No active cases' : 'Review stage chart'}
+              description={token ? 'No submitted review cases recorded yet in your queue.' : 'Sign in as a Verification Officer to view live review progress.'}
+            />
           )}
         </DoubleBezelCard>
 
@@ -122,9 +125,12 @@ export default function Overview({ config, runtime }) {
                 />
               </a>
             )) : (
-              <p className="cs-muted" style={{ margin: '6px 0' }}>
-                {token ? 'Your verification queue is currently clear.' : 'Sign in to open assigned document inspection packets.'}
-              </p>
+              <EmptyScenario
+                variant="review"
+                compact
+                title={token ? 'Queue clear' : 'Inspection packets'}
+                description={token ? 'Your verification queue is currently clear.' : 'Sign in to open assigned document inspection packets.'}
+              />
             )}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <a className="cs-button cs-primary cs-small" href="#/workbench">Launch Split Workbench</a>
