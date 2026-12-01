@@ -131,7 +131,7 @@ export default function ReviewWorkbench({ runtime }) {
                       className={`cs-button cs-small${idx === selectedDocIdx ? ' cs-primary' : ''}`}
                       onClick={() => { setSelectedDocIdx(idx); setActiveFieldIdx(0) }}
                     >
-                      {doc.fileName}
+                      {doc.customLabel ? `${doc.customLabel} (${doc.fileName})` : doc.fileName}
                     </button>
                   ))}
                 </div>
@@ -190,6 +190,25 @@ export default function ReviewWorkbench({ runtime }) {
                   <span style={{ fontSize: 12.5, color: 'var(--cs-muted)' }}>No automated document fields extracted yet.</span>
                 )}
               </div>
+
+              {detail.customResponses && Object.keys(detail.customResponses).length > 0 && (
+                <div style={{ display: 'grid', gap: 8, padding: 12, borderRadius: 12, background: 'var(--cs-bg)', border: '1px solid var(--cs-line)' }}>
+                  <strong style={{ fontSize: 13 }}>Additional Scheme Responses</strong>
+                  <dl className="cs-record">
+                    {Object.entries(detail.customResponses).map(([key, val]) => {
+                      const matched = (detail.scheme?.customSteps || [])
+                        .flatMap(st => st.fields || [])
+                        .find(fld => fld.key === key)
+                      return (
+                        <div key={key}>
+                          <dt>{matched?.label || key}</dt>
+                          <dd>{typeof val === 'boolean' ? (val ? 'Yes' : 'No') : String(val)}</dd>
+                        </div>
+                      )
+                    })}
+                  </dl>
+                </div>
+              )}
 
               <form onSubmit={submitDecision} style={{ display: 'grid', gap: 10 }}>
                 <div className="cs-input">
