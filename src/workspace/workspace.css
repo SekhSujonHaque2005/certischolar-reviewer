@@ -457,6 +457,9 @@
   position: sticky;
   top: 0;
   height: 100dvh;
+  max-height: 100dvh;
+  align-self: start;
+  overflow-y: auto;
   background: #ffffff;
   border-right: 1px solid rgba(15, 118, 110, 0.12);
   padding: 16px 12px;
