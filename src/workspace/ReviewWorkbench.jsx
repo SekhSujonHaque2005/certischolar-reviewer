@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, FileSearch, RotateCw, ShieldAlert, ZoomIn, ZoomOut } from 'lucide-react'
+import { CheckCircle2, FileSearch, ShieldAlert } from 'lucide-react'
 import { call } from './api.js'
 import AiDraftButton from './ui/AiDraftButton.jsx'
 import ApplicationChat from './ui/ApplicationChat.jsx'
+import DocumentViewer, { detectDocumentInfo } from './ui/DocumentViewer.jsx'
 import { AriaListbox, DoubleBezelCard, RiskBadge } from './ui/RadixUI.jsx'
 
 export default function ReviewWorkbench({ runtime }) {
@@ -11,10 +12,8 @@ export default function ReviewWorkbench({ runtime }) {
   const [selectedId, setSelectedId] = useState('')
   const [detail, setDetail] = useState(null)
   const [detailEtag, setDetailEtag] = useState('')
-  const [previewUrl, setPreviewUrl] = useState('')
-  const [previewMime, setPreviewMime] = useState('')
-  const [zoom, setZoom] = useState(1)
-  const [rotation, setRotation] = useState(0)
+  const [selectedDocIdx, setSelectedDocIdx] = useState(0)
+  const [docAsset, setDocAsset] = useState(null)
   const [activeFieldIdx, setActiveFieldIdx] = useState(0)
   const [decisionStatus, setDecisionStatus] = useState('COMMITTEE_REVIEW')
   const [remarks, setRemarks] = useState('')
@@ -35,27 +34,49 @@ export default function ReviewWorkbench({ runtime }) {
   useEffect(() => {
     if (!token || !selectedId) return
     let active = true
+    setSelectedDocIdx(0)
+    setActiveFieldIdx(0)
     call('getReviewCase', { token, params: { application_id: selectedId } })
       .then(res => {
         if (!active) return
         setDetail(res.data)
         setDetailEtag(res.etag || '')
-        const firstDoc = res.data?.documents?.[0]
-        if (firstDoc) {
-          call('downloadDocument', { token, params: { document_id: firstDoc.id } })
-            .then(fileRes => {
-              if (!active || !(fileRes.data instanceof Blob)) return
-              setPreviewMime(fileRes.data.type.split(';')[0])
-              setPreviewUrl(URL.createObjectURL(fileRes.data))
-            })
-            .catch(() => setPreviewUrl(''))
-        } else {
-          setPreviewUrl('')
-        }
       })
       .catch(() => {})
     return () => { active = false }
   }, [token, selectedId, runtime.epoch])
+
+  const docs = detail?.documents || []
+  const currentDoc = docs[selectedDocIdx] || docs[0]
+  const fields = currentDoc?.extractedFields || []
+
+  useEffect(() => {
+    if (!token || !currentDoc?.id) {
+      setDocAsset(null)
+      return
+    }
+    let active = true
+    let createdUrl = ''
+    call('downloadDocument', { token, params: { document_id: currentDoc.id } })
+      .then(async fileRes => {
+        if (!active || !(fileRes.data instanceof Blob)) return
+        const info = await detectDocumentInfo(fileRes.data, {
+          fallbackName: currentDoc.fileName,
+          fallbackMime: currentDoc.mimeType,
+          headers: fileRes.headers,
+        })
+        if (!active) return
+        createdUrl = URL.createObjectURL(fileRes.data)
+        setDocAsset({ blob: fileRes.data, url: createdUrl, fileName: info.fileName, mimeType: info.mimeType })
+      })
+      .catch(() => {
+        if (active) setDocAsset(null)
+      })
+    return () => {
+      active = false
+      if (createdUrl) URL.revokeObjectURL(createdUrl)
+    }
+  }, [token, currentDoc?.id, currentDoc?.fileName, currentDoc?.mimeType])
 
   async function submitDecision(e) {
     e.preventDefault()
@@ -79,10 +100,6 @@ export default function ReviewWorkbench({ runtime }) {
     }
   }
 
-  const docs = detail?.documents || []
-  const currentDoc = docs[0]
-  const fields = currentDoc?.extractedFields || []
-
   return (
     <div className="cs-section" style={{ display: 'grid', gap: 16 }}>
       <DoubleBezelCard
@@ -105,44 +122,38 @@ export default function ReviewWorkbench({ runtime }) {
           <div style={{ display: 'grid', gap: 18, gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
             {/* Left Pane: Original File & SVG OCR Bounding-Box Overlay */}
             <div style={{ display: 'grid', gap: 10, alignContent: 'start' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', borderRadius: 12, background: 'var(--cs-bg)', border: '1px solid var(--cs-line)' }}>
-                <strong style={{ fontSize: 13 }}>{currentDoc ? currentDoc.fileName : 'No uploaded document'}</strong>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button type="button" className="cs-icon-button" aria-label="Zoom out" onClick={() => setZoom(z => Math.max(0.75, z - 0.15))}><ZoomOut size={15} /></button>
-                  <button type="button" className="cs-icon-button" aria-label="Zoom in" onClick={() => setZoom(z => Math.min(1.6, z + 0.15))}><ZoomIn size={15} /></button>
-                  <button type="button" className="cs-icon-button" aria-label="Rotate" onClick={() => setRotation(r => (r + 90) % 360)}><RotateCw size={15} /></button>
+              {docs.length > 1 && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {docs.map((doc, idx) => (
+                    <button
+                      key={doc.id || idx}
+                      type="button"
+                      className={`cs-button cs-small${idx === selectedDocIdx ? ' cs-primary' : ''}`}
+                      onClick={() => { setSelectedDocIdx(idx); setActiveFieldIdx(0) }}
+                    >
+                      {doc.fileName}
+                    </button>
+                  ))}
                 </div>
-              </div>
-              <div style={{ position: 'relative', minHeight: 360, borderRadius: 14, border: '1px solid var(--cs-line)', background: '#0f172a', overflow: 'hidden', display: 'grid', placeItems: 'center' }}>
-                {previewUrl ? (
-                  previewMime === 'application/pdf' ? (
-                    <iframe title="Original PDF Preview" src={previewUrl} style={{ width: '100%', height: 420, border: 0 }} />
-                  ) : (
-                    <div style={{ position: 'relative', transform: `scale(${zoom}) rotate(${rotation}deg)`, transition: 'transform 0.2s ease' }}>
-                      <img src={previewUrl} alt="Document scan" style={{ maxWidth: '100%', maxHeight: 400, display: 'block' }} />
-                      <svg viewBox="0 0 1 1" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
-                        {fields.map((f, i) => f.boundingBox ? (
-                          <rect
-                            key={f.id || i}
-                            x={f.boundingBox[0]}
-                            y={f.boundingBox[1]}
-                            width={Math.max(0.02, f.boundingBox[2] - f.boundingBox[0])}
-                            height={Math.max(0.02, f.boundingBox[3] - f.boundingBox[1])}
-                            fill={i === activeFieldIdx ? 'rgba(15, 118, 110, 0.25)' : 'rgba(245, 158, 11, 0.16)'}
-                            stroke={i === activeFieldIdx ? '#14b8a6' : '#f59e0b'}
-                            strokeWidth="0.008"
-                          />
-                        ) : null)}
-                      </svg>
-                    </div>
-                  )
-                ) : (
-                  <div style={{ padding: 24, color: '#cbd5e1', textAlign: 'center', fontSize: 13 }}>
+              )}
+              {docAsset ? (
+                <DocumentViewer
+                  blob={docAsset.blob}
+                  blobUrl={docAsset.url}
+                  fileName={docAsset.fileName}
+                  mimeType={docAsset.mimeType}
+                  boxes={fields}
+                  activeBoxIdx={activeFieldIdx}
+                  minHeight={360}
+                />
+              ) : (
+                <div style={{ position: 'relative', minHeight: 360, borderRadius: 14, border: '1px solid var(--cs-line)', background: '#0f172a', display: 'grid', placeItems: 'center', padding: 24, color: '#cbd5e1', textAlign: 'center', fontSize: 13 }}>
+                  <div>
                     <FileSearch size={28} style={{ marginBottom: 8 }} />
                     <div>Original scan preview renders here once document bytes are uploaded.</div>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
             {/* Right Pane: OCR Verification, Risk & Decision */}
