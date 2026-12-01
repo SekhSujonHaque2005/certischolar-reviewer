@@ -18,10 +18,10 @@ const SettingsPage = lazy(() => import('./ui/SettingsPage.jsx'))
 
 const customPages = [
   { slug: '', title: 'Workstation', icon: House, lead: config.description },
-  { slug: 'workbench', title: 'Split Workbench', icon: FileSearch, lead: 'Interactive scan viewer, OCR bounding boxes, and verification remarks.' },
+  { slug: 'workbench', title: 'Document Workbench', icon: FileSearch, lead: 'Inspect uploaded PDFs & scans side-by-side with extracted details and review notes.' },
   { slug: 'cases', title: 'Case Queue', icon: FileCheck2, lead: 'Assigned verification queue and document escalations.' },
   { slug: 'inbox', title: 'Inbox', icon: Bell, lead: 'Notifications and assignment alerts.' },
-  { slug: 'onboarding', title: 'Staff KYC', icon: ShieldCheck, lead: 'Upload Institutional Staff ID for Admin activation.' },
+  { slug: 'onboarding', title: 'Staff Verification', icon: ShieldCheck, lead: 'Upload your Institutional Staff ID for administrator approval.' },
   { slug: 'profile', title: 'Profile', icon: User, lead: 'Verification officer profile and completeness.' },
   { slug: 'settings', title: 'Settings', icon: Settings2, lead: 'Display density, language, notifications, and password.' },
 ]

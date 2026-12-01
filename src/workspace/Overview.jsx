@@ -76,7 +76,7 @@ export default function Overview({ config, runtime }) {
 
       <div className="cs-overview-grid">
         <DoubleBezelCard
-          title="Verification Pipeline Distribution"
+          title="Applications by Review Stage"
           subtitle="Live case counts across stages"
           action={<FileSearch size={18} />}
         >
@@ -93,14 +93,14 @@ export default function Overview({ config, runtime }) {
             </div>
           ) : (
             <p className="cs-muted" style={{ margin: '18px 0' }}>
-              {token ? 'No submitted review cases recorded yet in your queue.' : 'Sign in as a Verification Officer to load live pipeline analytics.'}
+              {token ? 'No submitted review cases recorded yet in your queue.' : 'Sign in as a Verification Officer to view live review analytics.'}
             </p>
           )}
         </DoubleBezelCard>
 
         <DoubleBezelCard
-          title="Priority Triage Queue"
-          subtitle="Next assigned scans awaiting side-by-side OCR check"
+          title="Priority Review Queue"
+          subtitle="Next applications awaiting document inspection"
           action={<Clock size={18} />}
         >
           <div style={{ display: 'grid', gap: 10 }}>

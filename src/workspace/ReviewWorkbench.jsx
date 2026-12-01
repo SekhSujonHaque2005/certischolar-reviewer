@@ -103,8 +103,8 @@ export default function ReviewWorkbench({ runtime }) {
   return (
     <div className="cs-section" style={{ display: 'grid', gap: 16 }}>
       <DoubleBezelCard
-        title="Split-Screen Document Verification Workbench"
-        subtitle="Compare original scans alongside OCR bounding boxes, AI verification notes, and risk signals"
+        title="Document Verification Workbench"
+        subtitle="Compare original uploaded PDFs and images alongside extracted details and verification alerts"
         action={
           <div style={{ minWidth: 260 }}>
             <AriaListbox
@@ -167,7 +167,7 @@ export default function ReviewWorkbench({ runtime }) {
               </div>
 
               <div style={{ display: 'grid', gap: 8, padding: 12, borderRadius: 12, background: 'var(--cs-bg)', border: '1px solid var(--cs-line)' }}>
-                <strong style={{ fontSize: 13 }}>OCR Extracted Fields ({fields.length})</strong>
+                <strong style={{ fontSize: 13 }}>Extracted Document Details ({fields.length})</strong>
                 {fields.length ? fields.map((f, idx) => (
                   <button
                     key={f.id || idx}
@@ -187,7 +187,7 @@ export default function ReviewWorkbench({ runtime }) {
                     <span style={{ fontSize: 12, color: 'var(--cs-muted)' }}>{Math.round((f.confidence || 0) * 100)}%</span>
                   </button>
                 )) : (
-                  <span style={{ fontSize: 12.5, color: 'var(--cs-muted)' }}>No automated OCR bounding boxes recorded yet.</span>
+                  <span style={{ fontSize: 12.5, color: 'var(--cs-muted)' }}>No automated document fields extracted yet.</span>
                 )}
               </div>
 
@@ -197,7 +197,7 @@ export default function ReviewWorkbench({ runtime }) {
                   <AriaListbox
                     value={decisionStatus}
                     options={[
-                      { value: 'COMMITTEE_REVIEW', label: 'Forward to Committee Quorum' },
+                      { value: 'COMMITTEE_REVIEW', label: 'Send to Scholarship Committee' },
                       { value: 'NEEDS_REUPLOAD', label: 'Request Student Document Re-upload' },
                       { value: 'UNDER_REVIEW', label: 'Keep Under Verification Review' },
                       { value: 'REJECTED', label: 'Mark Ineligible / Reject' },
