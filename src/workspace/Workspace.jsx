@@ -5,6 +5,7 @@ import BrandMark from './BrandMark.jsx'
 import config from './config.json'
 import { WorkspaceTokenContext } from './Fields.jsx'
 import { Notice } from './Resources.jsx'
+import { getOnboarding } from './ui/accountApi.js'
 import GlobalSearch from './ui/GlobalSearch.jsx'
 import NotificationBell from './ui/NotificationBell.jsx'
 import './workspace.css'
@@ -36,6 +37,8 @@ export default function Workspace({ session, signOut }) {
 
   const [collapsed, setCollapsed] = useState(false)
   const [epoch, setEpoch] = useState(0)
+  const [onboarding, setOnboarding] = useState(null)
+  const [onboardingReady, setOnboardingReady] = useState(() => !session?.accessToken)
   const [searchOpen, setSearchOpen] = useState(false)
   const [displayPrefs, setDisplayPrefs] = useState({ fontScale: 100, density: 'comfortable' })
 
@@ -43,8 +46,22 @@ export default function Workspace({ session, signOut }) {
     token: session?.accessToken,
     claims: session?.claims,
     epoch,
+    onboarding,
+    onboardingReady,
     refresh: () => setEpoch(v => v + 1),
   }
+
+  useEffect(() => {
+    if (!runtime.token) {
+      setOnboardingReady(true)
+      return
+    }
+    setOnboardingReady(false)
+    getOnboarding(runtime.token)
+      .then(setOnboarding)
+      .catch(() => {})
+      .finally(() => setOnboardingReady(true))
+  }, [runtime.token, epoch])
 
   useEffect(() => {
     document.title = `${active.title} | CertiScholar Reviewer`

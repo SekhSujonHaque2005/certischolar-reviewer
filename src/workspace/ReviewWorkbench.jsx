@@ -4,7 +4,7 @@ import { call } from './api.js'
 import AiDraftButton from './ui/AiDraftButton.jsx'
 import ApplicationChat from './ui/ApplicationChat.jsx'
 import DocumentViewer, { detectDocumentInfo } from './ui/DocumentViewer.jsx'
-import { AriaListbox, DoubleBezelCard, RiskBadge } from './ui/RadixUI.jsx'
+import { AriaListbox, DoubleBezelCard, RiskBadge, VerificationGateCard } from './ui/RadixUI.jsx'
 
 export default function ReviewWorkbench({ runtime }) {
   const token = runtime.token
@@ -98,6 +98,22 @@ export default function ReviewWorkbench({ runtime }) {
     } finally {
       setBusy(false)
     }
+  }
+
+  if (token && runtime.onboardingReady && (!runtime.onboarding || !runtime.onboarding.isVerified)) {
+    return (
+      <div className="cs-section" style={{ display: 'grid', gap: 16 }}>
+        <DoubleBezelCard
+          title="Document Verification Workbench"
+          subtitle="Complete institutional staff verification before reviewing applicant records"
+        >
+          <VerificationGateCard
+            onboarding={runtime.onboarding}
+            workflowLabel="reviewing applications and recording verification decisions"
+          />
+        </DoubleBezelCard>
+      </div>
+    )
   }
 
   return (
@@ -199,7 +215,23 @@ export default function ReviewWorkbench({ runtime }) {
                       const matched = (detail.scheme?.customSteps || [])
                         .flatMap(st => st.fields || [])
                         .find(fld => fld.key === key)
-                      return (
+                      if (token && runtime.onboardingReady && (!runtime.onboarding || !runtime.onboarding.isVerified)) {
+    return (
+      <div className="cs-section" style={{ display: 'grid', gap: 16 }}>
+        <DoubleBezelCard
+          title="Document Verification Workbench"
+          subtitle="Complete institutional staff verification before reviewing applicant records"
+        >
+          <VerificationGateCard
+            onboarding={runtime.onboarding}
+            workflowLabel="reviewing applications and recording verification decisions"
+          />
+        </DoubleBezelCard>
+      </div>
+    )
+  }
+
+  return (
                         <div key={key}>
                           <dt>{matched?.label || key}</dt>
                           <dd>{typeof val === 'boolean' ? (val ? 'Yes' : 'No') : String(val)}</dd>
@@ -212,7 +244,7 @@ export default function ReviewWorkbench({ runtime }) {
 
               <form onSubmit={submitDecision} style={{ display: 'grid', gap: 10 }}>
                 <div className="cs-input">
-                  <label>Next verification stage</label>
+                  <label>Next verification stage<span className="cs-required-star" aria-hidden="true">*</span></label>
                   <AriaListbox
                     value={decisionStatus}
                     options={[
@@ -226,7 +258,7 @@ export default function ReviewWorkbench({ runtime }) {
                 </div>
                 <div className="cs-input">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label>Verification remarks</label>
+                    <label>Verification remarks<span className="cs-required-star" aria-hidden="true">*</span></label>
                     <AiDraftButton
                       token={token}
                       task={decisionStatus === 'NEEDS_REUPLOAD' ? 'reupload_note' : decisionStatus === 'REJECTED' ? 'rejection_reason' : 'review_summary'}
