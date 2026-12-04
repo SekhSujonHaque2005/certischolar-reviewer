@@ -84,7 +84,7 @@ export default function ReviewWorkbench({ runtime }) {
     setBusy(true)
     setNotice(null)
     try {
-      await call('recordReviewerDecision', {
+      await call('recordReviewDecision', {
         token,
         params: { application_id: detail.id },
         etag: detailEtag,
@@ -215,23 +215,7 @@ export default function ReviewWorkbench({ runtime }) {
                       const matched = (detail.scheme?.customSteps || [])
                         .flatMap(st => st.fields || [])
                         .find(fld => fld.key === key)
-                      if (token && runtime.onboardingReady && (!runtime.onboarding || !runtime.onboarding.isVerified)) {
-    return (
-      <div className="cs-section" style={{ display: 'grid', gap: 16 }}>
-        <DoubleBezelCard
-          title="Document Verification Workbench"
-          subtitle="Complete institutional staff verification before reviewing applicant records"
-        >
-          <VerificationGateCard
-            onboarding={runtime.onboarding}
-            workflowLabel="reviewing applications and recording verification decisions"
-          />
-        </DoubleBezelCard>
-      </div>
-    )
-  }
-
-  return (
+                      return (
                         <div key={key}>
                           <dt>{matched?.label || key}</dt>
                           <dd>{typeof val === 'boolean' ? (val ? 'Yes' : 'No') : String(val)}</dd>
@@ -251,7 +235,6 @@ export default function ReviewWorkbench({ runtime }) {
                       { value: 'COMMITTEE_REVIEW', label: 'Send to Scholarship Committee' },
                       { value: 'NEEDS_REUPLOAD', label: 'Request Student Document Re-upload' },
                       { value: 'UNDER_REVIEW', label: 'Keep Under Verification Review' },
-                      { value: 'REJECTED', label: 'Mark Ineligible / Reject' },
                     ]}
                     onChange={setDecisionStatus}
                   />
@@ -261,7 +244,7 @@ export default function ReviewWorkbench({ runtime }) {
                     <label>Verification remarks<span className="cs-required-star" aria-hidden="true">*</span></label>
                     <AiDraftButton
                       token={token}
-                      task={decisionStatus === 'NEEDS_REUPLOAD' ? 'reupload_note' : decisionStatus === 'REJECTED' ? 'rejection_reason' : 'review_summary'}
+                      task={decisionStatus === 'NEEDS_REUPLOAD' ? 'reupload_note' : 'review_summary'}
                       label="Draft remarks"
                       context={{
                         name: detail.applicantName,
