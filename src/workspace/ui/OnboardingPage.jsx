@@ -51,6 +51,8 @@ function formatFieldValue(key, value) {
   if (key === 'annualIncome' && Number.isFinite(Number(value))) {
     return `INR ${Number(value).toLocaleString('en-IN')}`
   }
+  if (Array.isArray(value)) return value.join(', ')
+  if (typeof value === 'object') return Object.values(value).filter(Boolean).join(', ')
   return String(value)
 }
 

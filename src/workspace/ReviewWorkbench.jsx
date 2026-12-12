@@ -213,11 +213,43 @@ export default function ReviewWorkbench({ runtime }) {
                     <div><dt>Verified Percentage</dt><dd>{detail.recomputedPercentage}%</dd></div>
                   )}
                 </dl>
-                {detail.ruleEngineNotes && (
-                  <div style={{ fontSize: 12.5, color: 'var(--cs-muted)', padding: '8px 10px', borderRadius: 9, background: '#ffffff', border: '1px solid var(--cs-line)' }}>
-                    <strong>Rule Summary:</strong> {detail.ruleEngineNotes}
-                  </div>
-                )}
+                {(() => {
+                  const rn = detail.ruleEngineNotes
+                  if (!rn) return null
+                  if (typeof rn === 'string') {
+                    return (
+                      <div style={{ fontSize: 12.5, color: 'var(--cs-muted)', padding: '8px 10px', borderRadius: 9, background: '#ffffff', border: '1px solid var(--cs-line)' }}>
+                        <strong>Rule Summary:</strong> {rn}
+                      </div>
+                    )
+                  }
+                  const checks = Array.isArray(rn.checks) ? rn.checks : []
+                  const diffs = Array.isArray(rn.reportedDifferences) ? rn.reportedDifferences : []
+                  if (!checks.length && !diffs.length && rn.reviewed_income == null) return null
+                  return (
+                    <div style={{ display: 'grid', gap: 6, fontSize: 12.5, padding: '8px 10px', borderRadius: 9, background: '#ffffff', border: '1px solid var(--cs-line)' }}>
+                      <strong style={{ fontSize: 12 }}>Policy Rule Checks</strong>
+                      {checks.map((ch, idx) => (
+                        <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+                          <span style={{ color: 'var(--cs-ink)' }}>{ch.label || ch.field || ch.name || `Check #${idx + 1}`}</span>
+                          <span className={`cs-status ${ch.passed ? 'cs-success' : 'cs-attention'}`}>
+                            {ch.passed ? 'Passed' : (ch.reason || 'Review')}
+                          </span>
+                        </div>
+                      ))}
+                      {diffs.map((df, idx) => (
+                        <div key={`diff-${idx}`} style={{ fontSize: 12, color: 'var(--cs-muted)' }}>
+                          Difference on <strong>{df.field}</strong>: declared {String(df.declared)} vs. reviewed {String(df.reviewed)}
+                        </div>
+                      ))}
+                      {rn.reviewed_income != null && (
+                        <div style={{ fontSize: 12, color: 'var(--cs-muted)' }}>
+                          Verified Income Basis: INR {Number(rn.reviewed_income).toLocaleString('en-IN')}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })()}
               </div>
 
               {currentDoc && (
@@ -307,7 +339,7 @@ export default function ReviewWorkbench({ runtime }) {
                       return (
                         <div key={key}>
                           <dt>{matched?.label || key}</dt>
-                          <dd>{typeof val === 'boolean' ? (val ? 'Yes' : 'No') : String(val)}</dd>
+                          <dd>{typeof val === 'boolean' ? (val ? 'Yes' : 'No') : typeof val === 'object' && val !== null ? JSON.stringify(val) : String(val ?? '')}</dd>
                         </div>
                       )
                     })}
