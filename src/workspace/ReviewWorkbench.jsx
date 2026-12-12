@@ -4,7 +4,23 @@ import { call } from './api.js'
 import AiDraftButton from './ui/AiDraftButton.jsx'
 import ApplicationChat from './ui/ApplicationChat.jsx'
 import DocumentViewer, { detectDocumentInfo } from './ui/DocumentViewer.jsx'
-import { AriaListbox, DoubleBezelCard, RiskBadge, VerificationGateCard } from './ui/RadixUI.jsx'
+import { AriaListbox, DoubleBezelCard, VerificationGateCard } from './ui/RadixUI.jsx'
+
+const REVIEWER_FIELD_LABELS = {
+  percentage: 'Academic Percentage (%)',
+  marks_obtained: 'Marks Obtained',
+  max_marks: 'Maximum Marks',
+  grade_points: 'CGPA / Grade Points',
+  annual_income: 'Annual Family Income (INR)',
+  category_code: 'Statutory Category',
+  document_reference: 'Document Reference No.',
+  institution_name: 'Institution Name',
+  roll_number: 'Registration / Roll No.',
+  bank_name: 'Bank Name',
+  ifsc_code: 'IFSC Code',
+  recommender_name: 'Recommender Name',
+  notes: 'Verification Note',
+}
 
 export default function ReviewWorkbench({ runtime }) {
   const token = runtime.token
@@ -28,7 +44,7 @@ export default function ReviewWorkbench({ runtime }) {
         setCases(list)
         if (!selectedId && list.length) setSelectedId(list[0].id)
       })
-      .catch(() => {})
+      .catch(() => { })
   }, [token, runtime.epoch])
 
   useEffect(() => {
@@ -42,7 +58,7 @@ export default function ReviewWorkbench({ runtime }) {
         setDetail(res.data)
         setDetailEtag(res.etag || '')
       })
-      .catch(() => {})
+      .catch(() => { })
     return () => { active = false }
   }, [token, selectedId, runtime.epoch])
 
@@ -177,10 +193,61 @@ export default function ReviewWorkbench({ runtime }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <div>
                   <strong style={{ fontSize: 16 }}>{detail.applicantName}</strong>
-                  <div style={{ fontSize: 12.5, color: 'var(--cs-muted)' }}>{detail.scheme?.title} | {detail.status}</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--cs-muted)' }}>
+                    {detail.applicationNumber} | {detail.scheme?.title} | {detail.status}
+                  </div>
                 </div>
-                <RiskBadge score={detail.ruleEngineResult === 'ELIGIBLE' ? 12 : 46} level={detail.ruleEngineResult === 'ELIGIBLE' ? 'LOW' : 'MEDIUM'} />
+                <span className={`cs-status ${detail.ruleEngineResult === 'ELIGIBLE' ? 'cs-success' : 'cs-attention'}`}>
+                  Rule Engine: {detail.ruleEngineResult || 'PENDING'}
+                </span>
               </div>
+
+              <div style={{ display: 'grid', gap: 8, padding: 12, borderRadius: 12, background: 'var(--cs-bg)', border: '1px solid var(--cs-line)' }}>
+                <strong style={{ fontSize: 13 }}>Applicant Declarations &amp; Rule Evaluation</strong>
+                <dl className="cs-record">
+                  <div><dt>Applicant Email</dt><dd>{detail.applicantEmail || 'Not set'}</dd></div>
+                  <div><dt>Registration / ID</dt><dd>{detail.applicantRegId || 'Not set'}</dd></div>
+                  <div><dt>Declared Percentage</dt><dd>{detail.declaredPercentage != null ? `${detail.declaredPercentage}%` : 'Not declared'}</dd></div>
+                  <div><dt>Declared Annual Income</dt><dd>{detail.declaredAnnualIncome != null ? `INR ${Number(detail.declaredAnnualIncome).toLocaleString('en-IN')}` : 'Not declared'}</dd></div>
+                  {detail.recomputedPercentage != null && (
+                    <div><dt>Verified Percentage</dt><dd>{detail.recomputedPercentage}%</dd></div>
+                  )}
+                </dl>
+                {detail.ruleEngineNotes && (
+                  <div style={{ fontSize: 12.5, color: 'var(--cs-muted)', padding: '8px 10px', borderRadius: 9, background: '#ffffff', border: '1px solid var(--cs-line)' }}>
+                    <strong>Rule Summary:</strong> {detail.ruleEngineNotes}
+                  </div>
+                )}
+              </div>
+
+              {currentDoc && (
+                <div style={{ display: 'grid', gap: 8, padding: 12, borderRadius: 12, background: 'var(--cs-bg)', border: '1px solid var(--cs-line)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <strong style={{ fontSize: 13 }}>
+                      Active Document: {currentDoc.customLabel || currentDoc.docType}
+                    </strong>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <span className={`cs-status ${currentDoc.status === 'OCR_COMPLETE' ? 'cs-success' : 'cs-attention'}`}>
+                        {currentDoc.status}
+                      </span>
+                      <span className="cs-status cs-muted">
+                        {Math.round((currentDoc.aggregateConfidence || 0) * 100)}% OCR Confidence
+                      </span>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--cs-muted)' }}>
+                    File: {currentDoc.fileName} ({currentDoc.mimeType})
+                  </div>
+                  {currentDoc.rawOcrText && (
+                    <details style={{ fontSize: 12 }}>
+                      <summary style={{ cursor: 'pointer', color: 'var(--cs-muted)', fontWeight: 600 }}>View extracted document transcript</summary>
+                      <pre style={{ marginTop: 6, padding: 10, borderRadius: 8, background: '#ffffff', border: '1px solid var(--cs-line)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 11.5, maxHeight: 140, overflowY: 'auto' }}>
+                        {currentDoc.rawOcrText}
+                      </pre>
+                    </details>
+                  )}
+                </div>
+              )}
 
               <div style={{ display: 'grid', gap: 8, padding: 12, borderRadius: 12, background: 'var(--cs-bg)', border: '1px solid var(--cs-line)' }}>
                 <strong style={{ fontSize: 13 }}>Extracted Document Details ({fields.length})</strong>
@@ -192,6 +259,8 @@ export default function ReviewWorkbench({ runtime }) {
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8,
                       padding: '8px 10px',
                       borderRadius: 9,
                       border: `1px solid ${idx === activeFieldIdx ? 'var(--cs-accent)' : 'var(--cs-line)'}`,
@@ -199,11 +268,20 @@ export default function ReviewWorkbench({ runtime }) {
                       textAlign: 'left',
                     }}
                   >
-                    <span><strong>{f.fieldName}:</strong> {f.correctedValue || f.extractedValue}</span>
-                    <span style={{ fontSize: 12, color: 'var(--cs-muted)' }}>{Math.round((f.confidence || 0) * 100)}%</span>
+                    <div>
+                      <div><strong>{REVIEWER_FIELD_LABELS[f.fieldName] || f.fieldName}:</strong> {f.correctedValue || f.extractedValue}</div>
+                      {f.correctionRationale && (
+                        <div style={{ fontSize: 11.5, color: 'var(--cs-muted)', marginTop: 2 }}>
+                          Corrected note: {f.correctionRationale}
+                        </div>
+                      )}
+                    </div>
+                    <span className="cs-status cs-muted">{Math.round((f.confidence || 0) * 100)}%</span>
                   </button>
                 )) : (
-                  <span style={{ fontSize: 12.5, color: 'var(--cs-muted)' }}>No automated document fields extracted yet.</span>
+                  <span style={{ fontSize: 12.5, color: 'var(--cs-muted)' }}>
+                    No automated key-value fields flagged yet. Inspect the original scan on the left and record findings below.
+                  </span>
                 )}
               </div>
 

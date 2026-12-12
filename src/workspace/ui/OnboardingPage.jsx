@@ -26,6 +26,60 @@ const DOC_OPTIONS_BY_ROLE = {
   ],
 }
 
+const HIDDEN_RAW_KEYS = new Set(['notes', 'readabilityScore', 'providerStatus'])
+
+const FIELD_LABELS = {
+  fullName: 'Legal Name',
+  registrationId: 'Registration / ID',
+  institution: 'Institution',
+  admissionProgram: 'Academic Program',
+  percentage: 'Academic Percentage',
+  cgpa: 'CGPA',
+  annualIncome: 'Annual Income (INR)',
+  certificateNo: 'Certificate No.',
+  issuingAuthority: 'Issuing Authority',
+  validUntil: 'Valid Until',
+  address: 'Address',
+  ifscCode: 'IFSC Code',
+  accountNumber: 'Account No.',
+  gstNumber: 'GSTIN',
+}
+
+function formatFieldValue(key, value) {
+  if (value === null || value === undefined || value === '') return ''
+  if (key === 'percentage') return `${value}%`
+  if (key === 'annualIncome' && Number.isFinite(Number(value))) {
+    return `INR ${Number(value).toLocaleString('en-IN')}`
+  }
+  return String(value)
+}
+
+function buildFriendlyStudentMessage({ state, confPct, extracted, provider, docLabel }) {
+  const fileName = state?.fileName || 'your document'
+  if (state?.isVerified) {
+    return `Your ${docLabel.toLowerCase()} (${fileName}) has been verified. All scholarship submissions and tracking workflows are now unlocked.`
+  }
+  if (state?.kycStatus === 'action_required') {
+    return `Please upload an uncropped, well-lit copy of your ${docLabel.toLowerCase()} showing the full header, official seal, and registration details.`
+  }
+  const detectedParts = []
+  if (extracted.fullName) detectedParts.push(`name (${extracted.fullName})`)
+  if (extracted.registrationId) detectedParts.push(`ID (${extracted.registrationId})`)
+  if (extracted.institution) detectedParts.push(extracted.institution)
+  if (extracted.validUntil) detectedParts.push(`valid until ${extracted.validUntil}`)
+
+  if (provider === 'local-fallback') {
+    return `We securely received ${fileName} and forwarded it directly to an institutional administrator for visual review.`
+  }
+  if (detectedParts.length > 0 && confPct >= 55) {
+    return `We received and read ${fileName} cleanly (${confPct}% scan clarity). Confirmed ${detectedParts.join(', ')} and forwarded your record for institutional administrator approval.`
+  }
+  if (confPct >= 45) {
+    return `We received ${fileName} (${confPct}% readability) and queued it for an institutional administrator to verify your profile details.`
+  }
+  return `We securely received ${fileName} and placed it in the priority administrator queue for direct visual inspection.`
+}
+
 export default function OnboardingPage({ config, runtime, onVerifiedChange }) {
   const token = runtime.token
   const role = config.role || 'student'
@@ -112,7 +166,23 @@ export default function OnboardingPage({ config, runtime, onVerifiedChange }) {
         : (!state.isVerified && (!state.hasDocument || state.kycStatus === 'action_required' || state.status === 'pending')))
   const uploadLocked = Boolean(token && state && !canUpload)
   const ocr = state?.ocrSummary || {}
-  const extracted = ocr?.aiVerification?.extractedFields || {}
+  const rawExtracted = ocr?.aiVerification?.extractedFields || {}
+  const extractedEntries = Object.entries(rawExtracted).filter(
+    ([k, v]) => !HIDDEN_RAW_KEYS.has(k) && v !== null && v !== undefined && v !== '',
+  )
+  const extracted = Object.fromEntries(extractedEntries)
+  const confPct = Math.round((ocr.aggregateConfidence || 0) * 100)
+  const provider = ocr?.aiVerification?.provider || ''
+  const selectedDocLabel = options.find(o => o.value === (state?.documentType || docType))?.label || state?.documentType || 'Institutional Document'
+  const friendlyMessage = state?.hasDocument
+    ? buildFriendlyStudentMessage({ state, confPct, extracted, provider, docLabel: selectedDocLabel })
+    : ''
+  const clarityTone = confPct >= 75 ? 'cs-success' : confPct >= 45 ? 'cs-attention' : 'cs-muted'
+  const clarityLabel = provider === 'local-fallback'
+    ? 'Visual Review Queue'
+    : confPct >= 75
+      ? `${confPct}% Clear Scan`
+      : `${confPct}% Readability`
 
   return (
     <div className="cs-section" style={{ display: 'grid', gap: 18 }}>
@@ -224,16 +294,6 @@ export default function OnboardingPage({ config, runtime, onVerifiedChange }) {
                 onCancelUpload={() => abortRef.current?.abort()}
               />
 
-              {agentProgress.visible && (
-                <AgentProgress
-                  steps={ocrSteps}
-                  activeIndex={busy && uploadProgress && uploadProgress.percent < 95 ? 0 : agentProgress.activeIndex}
-                  status={error ? 'error' : agentProgress.status}
-                  completionMs={agentProgress.completionMs}
-                  errorMessage={error}
-                />
-              )}
-
               {error && <div className="cs-notice cs-error" role="alert">{error}</div>}
 
               <button type="submit" className="cs-button cs-primary" disabled={!token || !file || busy || uploadLocked}>
@@ -254,37 +314,61 @@ export default function OnboardingPage({ config, runtime, onVerifiedChange }) {
               </button>
             </form>
 
-            <div style={{ display: 'grid', gap: 12, alignContent: 'start', padding: 16, borderRadius: 16, background: 'var(--cs-bg)', border: '1px solid var(--cs-line)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <FileCheck2 size={18} />
-                <strong>Document Check Summary</strong>
-              </div>
-              {state?.hasDocument ? (
-                <>
-                  <div style={{ fontSize: 13 }}>
-                    <strong>File:</strong> {state.fileName} ({state.documentType})
-                  </div>
-                  <div style={{ fontSize: 13 }}>
-                    <strong>Reading confidence:</strong> {Math.round((ocr.aggregateConfidence || 0) * 100)}%
-                  </div>
-                  <div style={{ fontSize: 13 }}>
-                    <strong>Details check:</strong> {ocr?.aiVerification?.summary || 'Queued for administrator review.'}
-                  </div>
-                  {Object.keys(extracted).length > 0 && (
-                    <dl className="cs-record">
-                      {Object.entries(extracted).map(([k, v]) => (
-                        <div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>
-                      ))}
-                    </dl>
-                  )}
-                </>
-              ) : (
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--cs-muted)' }}>
-                  No document uploaded yet. Upload your PDF, PNG, JPEG, or WebP file so our system can automatically read your details for administrator approval.
-                </p>
+            <div style={{ display: 'grid', gap: 14, alignContent: 'start' }}>
+              {agentProgress.visible && (
+                <AgentProgress
+                  steps={ocrSteps}
+                  activeIndex={busy && uploadProgress && uploadProgress.percent < 95 ? 0 : agentProgress.activeIndex}
+                  status={error ? 'error' : agentProgress.status}
+                  completionMs={agentProgress.completionMs}
+                  errorMessage={error}
+                />
               )}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--cs-muted)' }}>
-                <ShieldCheck size={14} /> Your document is kept private and reviewed by an authorized institutional administrator.
+
+              <div style={{ display: 'grid', gap: 12, alignContent: 'start', padding: 18, borderRadius: 16, background: 'var(--cs-bg)', border: '1px solid var(--cs-line)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <FileCheck2 size={18} />
+                    <strong>Verification Summary</strong>
+                  </div>
+                  {state?.hasDocument && (
+                    <span className={`cs-status ${clarityTone}`}>{clarityLabel}</span>
+                  )}
+                </div>
+
+                {state?.hasDocument ? (
+                  <>
+                    <div style={{ fontSize: 13.5, lineHeight: 1.55, color: 'var(--cs-ink)', padding: '10px 12px', borderRadius: 12, background: '#ffffff', border: '1px solid var(--cs-line)' }}>
+                      {friendlyMessage}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--cs-muted)' }}>
+                      <strong>Submitted File:</strong> {state.fileName} ({selectedDocLabel})
+                    </div>
+                    {extractedEntries.length > 0 && (
+                      <div style={{ display: 'grid', gap: 8 }}>
+                        <strong style={{ fontSize: 12.5, color: 'var(--cs-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                          Detected Highlights
+                        </strong>
+                        <dl className="cs-record">
+                          {extractedEntries.map(([k, v]) => (
+                            <div key={k}>
+                              <dt>{FIELD_LABELS[k] || k}</dt>
+                              <dd>{formatFieldValue(k, v)}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: 'var(--cs-muted)' }}>
+                    Upload your official PDF, PNG, JPEG, or WebP document on the left. Once submitted, live multi-step verification progress and extracted confirmation details will appear here.
+                  </p>
+                )}
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--cs-muted)', paddingTop: 4, borderTop: '1px solid var(--cs-line)' }}>
+                  <ShieldCheck size={14} /> Your document is encrypted in transit and reviewed solely by authorized institutional administrators.
+                </div>
               </div>
             </div>
           </div>
