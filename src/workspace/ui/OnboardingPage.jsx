@@ -173,6 +173,14 @@ export default function OnboardingPage({ config, runtime, onVerifiedChange }) {
   const extracted = Object.fromEntries(extractedEntries)
   const confPct = Math.round((ocr.aggregateConfidence || 0) * 100)
   const provider = ocr?.aiVerification?.provider || ''
+  const imageVer = ocr?.imageVerification || null
+  const imageFriendlyNote = imageVer?.status === 'VERIFIED_CLEAR'
+    ? 'Image clarity and visual integrity passed automated inspection.'
+    : imageVer?.status === 'SUSPICIOUS'
+      ? 'Image check flagged possible editing traces or cropping; an administrator will inspect the original.'
+      : imageVer?.sharpnessLabel === 'BLURRY'
+        ? 'Image appears slightly blurry; consider preparing a sharper photo if requested.'
+        : ''
   const selectedDocLabel = options.find(o => o.value === (state?.documentType || docType))?.label || state?.documentType || 'Institutional Document'
   const friendlyMessage = state?.hasDocument
     ? buildFriendlyStudentMessage({ state, confPct, extracted, provider, docLabel: selectedDocLabel })
@@ -344,6 +352,11 @@ export default function OnboardingPage({ config, runtime, onVerifiedChange }) {
                     <div style={{ fontSize: 12.5, color: 'var(--cs-muted)' }}>
                       <strong>Submitted File:</strong> {state.fileName} ({selectedDocLabel})
                     </div>
+                    {imageFriendlyNote && (
+                      <div style={{ fontSize: 12.5, color: imageVer?.status === 'VERIFIED_CLEAR' ? 'var(--cs-muted)' : 'var(--cs-ink)' }}>
+                        <strong>Image Check:</strong> {imageFriendlyNote}
+                      </div>
+                    )}
                     {extractedEntries.length > 0 && (
                       <div style={{ display: 'grid', gap: 8 }}>
                         <strong style={{ fontSize: 12.5, color: 'var(--cs-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>

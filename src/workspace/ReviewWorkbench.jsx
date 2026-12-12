@@ -238,6 +238,17 @@ export default function ReviewWorkbench({ runtime }) {
                   <div style={{ fontSize: 12, color: 'var(--cs-muted)' }}>
                     File: {currentDoc.fileName} ({currentDoc.mimeType})
                   </div>
+                  {currentDoc.imageVerification && (
+                    <div style={{ padding: '8px 10px', borderRadius: 9, background: '#ffffff', border: '1px solid var(--cs-line)', display: 'grid', gap: 4, fontSize: 12 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <strong>Image &amp; Authenticity Verification</strong>
+                        <span className={`cs-status ${currentDoc.imageVerification.status === 'VERIFIED_CLEAR' ? 'cs-success' : currentDoc.imageVerification.status === 'SUSPICIOUS' ? 'cs-error' : 'cs-attention'}`}>
+                          {(currentDoc.imageVerification.status || 'NEEDS_REVIEW').replaceAll('_', ' ')}
+                        </span>
+                      </div>
+                      <span>{currentDoc.imageVerification.summary}</span>
+                    </div>
+                  )}
                   {currentDoc.rawOcrText && (
                     <details style={{ fontSize: 12 }}>
                       <summary style={{ cursor: 'pointer', color: 'var(--cs-muted)', fontWeight: 600 }}>View extracted document transcript</summary>
